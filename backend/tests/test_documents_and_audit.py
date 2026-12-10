@@ -274,3 +274,57 @@ def test_concurrent_uploads_produce_distinct_encrypted_files(client: TestClient)
     list_resp = client.get("/api/documents", headers=headers)
     assert list_resp.status_code == 200
     assert list_resp.json()["total"] == 5
+
+
+def test_database_storage_backend_roundtrip_tamper_and_local_fallback(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = _register_and_login(client, "Cloud User", "cloud@example.com", "CloudPass123")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # 1. Upload one document in local mode first (simulating legacy/local file)
+    local_up = client.post(
+        "/api/documents",
+        headers=headers,
+        files={"file": ("legacy_local.txt", b"Local disk payload", "text/plain")},
+    )
+    assert local_up.status_code == 201
+    local_id = local_up.json()["id"]
+
+    # 2. Switch to database storage backend (stateless server mode)
+    monkeypatch.setattr(settings, "storage_backend", "database")
+
+    # Legacy local document remains downloadable even after switching to database mode
+    legacy_dl = client.get(f"/api/documents/{local_id}/download", headers=headers)
+    assert legacy_dl.status_code == 200
+    assert legacy_dl.content == b"Local disk payload"
+
+    # New upload writes encrypted bytes to PostgreSQL BYTEA, not local disk
+    db_up = client.post(
+        "/api/documents",
+        headers=headers,
+        files={"file": ("cloud_doc.txt", b"Cloud database ciphertext payload", "text/plain")},
+    )
+    assert db_up.status_code == 201
+    db_doc_id = db_up.json()["id"]
+    db_doc = db_session.get(Document, db_doc_id)
+    assert db_doc is not None
+    assert db_doc.encrypted_data is not None
+    assert b"Cloud database ciphertext" not in db_doc.encrypted_data
+    assert not (settings.encrypted_storage_dir / db_doc.stored_filename).exists()
+
+    # Authorized download decrypts exact bytes from database
+    db_dl = client.get(f"/api/documents/{db_doc_id}/download", headers=headers)
+    assert db_dl.status_code == 200
+    assert db_dl.content == b"Cloud database ciphertext payload"
+
+    # Tampering with database encrypted_data is caught (422)
+    tampered = bytearray(db_doc.encrypted_data)
+    tampered[0] ^= 0xFF
+    db_doc.encrypted_data = bytes(tampered)
+    db_session.commit()
+    assert client.get(f"/api/documents/{db_doc_id}/download", headers=headers).status_code == 422
+
+    # Clean delete works in database storage mode
+    assert client.delete(f"/api/documents/{db_doc_id}", headers=headers).status_code == 204
+    assert client.get(f"/api/documents/{db_doc_id}/download", headers=headers).status_code == 404

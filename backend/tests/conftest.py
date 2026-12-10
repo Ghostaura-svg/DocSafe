@@ -41,6 +41,7 @@ def db_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Ses
     storage_dir = tmp_path / "encrypted"
     storage_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(settings, "encrypted_storage_dir", storage_dir)
+    monkeypatch.setattr(settings, "storage_backend", "local")
     monkeypatch.setattr(settings, "max_upload_size_bytes", 1024 * 1024)
     monkeypatch.setattr(
         settings,

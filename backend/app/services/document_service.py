@@ -35,7 +35,7 @@ def upload_document(
     content: bytes,
     ip_address: str | None = None,
 ) -> Document:
-    """Validate, encrypt with AES-256-GCM, store ciphertext atomically, and persist metadata."""
+    """Validate, encrypt with AES-256-GCM, and store ciphertext (database or local disk)."""
     safe_name = validate_upload_file(filename or "", content, content_type=content_type)
     stored_filename = generate_stored_filename()
     active_kek_version = settings.active_master_key_version
@@ -50,7 +50,14 @@ def upload_document(
         kek_version=active_kek_version,
     )
 
-    write_encrypted_bytes(stored_filename, encrypted.ciphertext)
+    storage_mode = settings.storage_backend
+    if storage_mode not in {"local", "database"}:
+        raise RuntimeError(f"Unsupported STORAGE_BACKEND '{storage_mode}'.")
+
+    wrote_local_file = False
+    if storage_mode == "local":
+        write_encrypted_bytes(stored_filename, encrypted.ciphertext)
+        wrote_local_file = True
 
     safe_content_type = (content_type or "application/octet-stream").split(";", 1)[0].strip()[:127]
     if not safe_content_type:
@@ -71,6 +78,7 @@ def upload_document(
         wrapped_dek=encrypted.wrapped_dek,
         wrap_nonce=encrypted.wrap_nonce,
         kek_salt=encrypted.kek_salt,
+        encrypted_data=encrypted.ciphertext if storage_mode == "database" else None,
     )
 
     try:
@@ -91,7 +99,8 @@ def upload_document(
         db.refresh(document)
     except Exception:
         db.rollback()
-        delete_encrypted_file(stored_filename)
+        if wrote_local_file:
+            delete_encrypted_file(stored_filename)
         raise
 
     return document
@@ -159,24 +168,27 @@ def download_owned_document(
         action_name="download",
     )
 
-    try:
-        ciphertext = read_encrypted_bytes(document.stored_filename)
-    except (FileNotFoundError, ValueError, OSError):
-        record_audit_event(
-            db,
-            event_type="DOCUMENT_DOWNLOAD_FAILED",
-            outcome="FAILURE",
-            user_id=user.id,
-            actor_email=user.email,
-            document_id=document.id,
-            details="Encrypted storage object unavailable",
-            ip_address=ip_address,
-            commit=True,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Encrypted document file is unavailable.",
-        ) from None
+    if document.encrypted_data is not None:
+        ciphertext = document.encrypted_data
+    else:
+        try:
+            ciphertext = read_encrypted_bytes(document.stored_filename)
+        except (FileNotFoundError, ValueError, OSError):
+            record_audit_event(
+                db,
+                event_type="DOCUMENT_DOWNLOAD_FAILED",
+                outcome="FAILURE",
+                user_id=user.id,
+                actor_email=user.email,
+                document_id=document.id,
+                details="Encrypted storage object unavailable",
+                ip_address=ip_address,
+                commit=True,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Encrypted document file is unavailable.",
+            ) from None
 
     try:
         master_key = settings.get_master_key_bytes(document.kek_version)
@@ -249,7 +261,7 @@ def delete_owned_document(
     user: User,
     ip_address: str | None = None,
 ) -> None:
-    """Authorize, stage file removal, delete metadata, log deletion, and unlink file safely."""
+    """Authorize, stage file removal if local, delete metadata, log deletion, and cleanup."""
     document = get_owned_document(
         db,
         document_id=document_id,
@@ -260,25 +272,28 @@ def delete_owned_document(
     stored_filename = document.stored_filename
     original_filename = document.original_filename
     deleted_doc_id = document.id
+    is_db_stored = document.encrypted_data is not None
 
-    try:
-        staged_path = stage_delete_encrypted_file(stored_filename)
-    except (ValueError, OSError):
-        record_audit_event(
-            db,
-            event_type="DOCUMENT_DELETE_FAILED",
-            outcome="FAILURE",
-            user_id=user.id,
-            actor_email=user.email,
-            document_id=deleted_doc_id,
-            details=f"Storage error while staging deletion for '{original_filename}'",
-            ip_address=ip_address,
-            commit=True,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to delete encrypted storage file safely.",
-        ) from None
+    staged_path = None
+    if not is_db_stored:
+        try:
+            staged_path = stage_delete_encrypted_file(stored_filename)
+        except (ValueError, OSError):
+            record_audit_event(
+                db,
+                event_type="DOCUMENT_DELETE_FAILED",
+                outcome="FAILURE",
+                user_id=user.id,
+                actor_email=user.email,
+                document_id=deleted_doc_id,
+                details=f"Storage error while staging deletion for '{original_filename}'",
+                ip_address=ip_address,
+                commit=True,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Unable to delete encrypted storage file safely.",
+            ) from None
 
     try:
         db.delete(document)
@@ -296,7 +311,9 @@ def delete_owned_document(
         db.commit()
     except Exception:
         db.rollback()
-        restore_staged_encrypted_file(staged_path, stored_filename)
+        if staged_path is not None:
+            restore_staged_encrypted_file(staged_path, stored_filename)
         raise
 
-    finalize_staged_delete(staged_path)
+    if staged_path is not None:
+        finalize_staged_delete(staged_path)

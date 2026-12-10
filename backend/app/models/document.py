@@ -40,6 +40,7 @@ class Document(Base):
     wrapped_dek: Mapped[bytes] = mapped_column(LargeBinary(64), nullable=False)
     wrap_nonce: Mapped[bytes] = mapped_column(LargeBinary(12), nullable=False)
     kek_salt: Mapped[bytes] = mapped_column(LargeBinary(16), nullable=False)
+    encrypted_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

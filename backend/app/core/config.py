@@ -92,6 +92,9 @@ class Settings:
             os.getenv("ENCRYPTED_STORAGE_PATH", "../storage/encrypted")
         )
     )
+    storage_backend: str = field(
+        default_factory=lambda: os.getenv("STORAGE_BACKEND", "local").strip().lower()
+    )
     max_upload_size_bytes: int = field(
         default_factory=lambda: int(os.getenv("MAX_UPLOAD_SIZE_BYTES", str(10 * 1024 * 1024)))
     )
