@@ -152,14 +152,6 @@ function buildSteps(trace, keys) {
           output: state(stream.ciphertext_bytes, 'Ciphertext'),
           move: 'xor',
         },
-        {
-          group: 'Tag',
-          title: 'Authenticate the sample',
-          note: 'GCM uses the encrypted data and its length to generate this 16-byte tag. The tag is checked during decryption.',
-          layout: 'tag',
-          bytes: stream.auth_tag_hex.toUpperCase().match(/../g),
-          length: 16,
-        },
       ]
     : []
   return [
@@ -246,7 +238,7 @@ function displayByte(hex) {
 
 // Keep the DOM in byte order. CSS places those same bytes down AES columns.
 function BlockLayout({ step }) {
-  if (step.layout === 'nonce' || step.layout === 'tag')
+  if (step.layout === 'nonce')
     return (
       <div className="operation gcm-bytes">
         {step.bytes.map((value, i) => (
@@ -696,7 +688,7 @@ export default function AesVisualizer({
               [
                 'gcm',
                 'AES-128-GCM',
-                'Explore the vault’s encryption method with a sample nonce, counter, keystream and tag.',
+                'Explore the vault’s encryption method with a sample nonce, counter, keystream and ciphertext.',
               ],
             ].map(([id, title, detail]) => (
               <label key={id}>

@@ -43,8 +43,12 @@
 }
 :root[data-palette='amber'] {
   --accent: linear-gradient(115deg, #874305, #aa5200);
-  & .btn.primary {
+  & .btn.primary,
+  & .documents-view thead {
     background: linear-gradient(115deg, #ffca55, var(--highlight));
+    color: var(--primary);
+  }
+  & .documents-view th {
     color: var(--primary);
   }
 }
