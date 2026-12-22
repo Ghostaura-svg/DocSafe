@@ -1,7 +1,7 @@
 """Security package exports."""
 
 from app.security.crypto import (
-    ALGORITHM_AES_256_GCM,
+    ALGORITHM_AES_128_GCM,
     DocumentCryptoError,
     EncryptedPayload,
     TamperDetectionError,
@@ -15,7 +15,7 @@ from app.security.passwords import hash_password, needs_rehash, verify_password
 from app.security.rate_limit import SlidingWindowRateLimiter, auth_rate_limiter
 
 __all__ = [
-    "ALGORITHM_AES_256_GCM",
+    "ALGORITHM_AES_128_GCM",
     "DocumentCryptoError",
     "EncryptedPayload",
     "SlidingWindowRateLimiter",

@@ -12,12 +12,12 @@ def _auth_headers(client: TestClient) -> dict[str, str]:
         json={
             "full_name": "File Validator",
             "email": "files@example.com",
-            "password": "ValidPassword1",
+            "password": "ValidPassword1!",
         },
     )
     login = client.post(
         "/api/auth/login",
-        json={"email": "files@example.com", "password": "ValidPassword1"},
+        json={"email": "files@example.com", "password": "ValidPassword1!"},
     )
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 

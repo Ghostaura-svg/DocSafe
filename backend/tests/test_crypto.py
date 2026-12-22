@@ -1,9 +1,12 @@
-"""Unit tests for Argon2id, AES-256-GCM cryptography, failure cases, and key rotation."""
+"""Unit tests for Argon2id, AES-128-GCM cryptography, failure cases, and key rotation."""
 
 import base64
 import os
 
 import pytest
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -13,6 +16,7 @@ from app.security.crypto import (
     TamperDetectionError,
     decrypt_document,
     encrypt_document,
+    rewrap_document_dek,
 )
 from app.security.passwords import hash_password, verify_password
 from app.services.key_rotation_service import rotate_master_keys
@@ -44,6 +48,8 @@ def test_aes_gcm_encrypt_decrypt_roundtrip_and_unique_nonces() -> None:
         master_key=master_key,
     )
 
+    assert first.algorithm == "AES-128-GCM"
+    assert len(first.wrapped_dek) == 16 + 16  # 128-bit key and authentication tag
     assert first.ciphertext != plaintext
     assert b"Top secret" not in first.ciphertext
     assert first.nonce != second.nonce
@@ -250,11 +256,11 @@ def test_master_key_rotation_preserves_ciphertext_and_handles_partial_failure(
         file_size=10,
         encrypted_size=26,
         sha256_plaintext="a" * 64,
-        encryption_algorithm="AES-256-GCM",
+        encryption_algorithm="AES-128-GCM",
         key_version=1,
         kek_version=1,
         nonce=os.urandom(12),
-        wrapped_dek=os.urandom(48),  # corrupt wrapped DEK
+        wrapped_dek=os.urandom(32),  # corrupt wrapped DEK
         wrap_nonce=os.urandom(12),
         kek_salt=os.urandom(16),
     )
@@ -295,3 +301,35 @@ def test_master_key_rotation_preserves_ciphertext_and_handles_partial_failure(
         expected_sha256=doc_good.sha256_plaintext,
     )
     assert recovered == plaintext_1
+
+
+def test_legacy_envelope_remains_readable_after_rotation() -> None:
+    # Recreate the previous on-disk format independently of the new write path.
+    master, replacement, dek = (os.urandom(32) for _ in range(3))
+    salt, nonce, wrap_nonce = os.urandom(16), os.urandom(12), os.urandom(12)
+    kek = HKDF(
+        algorithm=hashes.SHA256(), length=32, salt=salt,
+        info=b"docusafe-dek-wrap-v1:owner:7",
+    ).derive(master)
+    wrapped = AESGCM(kek).encrypt(
+        wrap_nonce, dek, b"docusafe:dek:v1:owner:7:file:old.enc"
+    )
+    ciphertext = AESGCM(dek).encrypt(
+        nonce, b"legacy file", b"docusafe:doc:v1:owner:7:file:old.enc"
+    )
+    envelope = dict(
+        owner_id=7, stored_filename="old.enc", wrapped_dek=wrapped,
+        wrap_nonce=wrap_nonce, kek_salt=salt,
+    )
+    assert decrypt_document(
+        **envelope, ciphertext=ciphertext, nonce=nonce, master_key=master
+    ) == b"legacy file"
+    rotated, new_nonce, new_salt, version = rewrap_document_dek(
+        **envelope, old_master_key=master, old_kek_version=1,
+        new_master_key=replacement, new_kek_version=2,
+    )
+    assert decrypt_document(
+        owner_id=7, stored_filename="old.enc", wrapped_dek=rotated,
+        wrap_nonce=new_nonce, kek_salt=new_salt, ciphertext=ciphertext,
+        nonce=nonce, master_key=replacement, kek_version=version,
+    ) == b"legacy file"

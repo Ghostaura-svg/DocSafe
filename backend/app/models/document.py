@@ -30,7 +30,7 @@ class Document(Base):
     encrypted_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sha256_plaintext: Mapped[str] = mapped_column(String(64), nullable=False)
     encryption_algorithm: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="AES-256-GCM"
+        String(32), nullable=False, default="AES-128-GCM"
     )
     key_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     kek_version: Mapped[int] = mapped_column(

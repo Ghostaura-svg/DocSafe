@@ -3,14 +3,15 @@
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.revoked_token import RevokedToken
 from app.models.user import User
-from app.security.jwt import create_access_token
+from app.models.auth_state import ActiveSession
+from app.security import session_state
 from app.security.passwords import hash_password, needs_rehash, verify_password
 from app.security.rate_limit import auth_rate_limiter
 from app.services.audit_service import record_audit_event
@@ -87,77 +88,33 @@ def authenticate_user(
     normalized = normalize_email(email)
     ip_label = ip_address or "unknown"
     ip_key = f"login:ip:{ip_label}"
-    account_ip_key = f"login:acct:{ip_label}:{normalized}"
-
-    # Check both per-IP overall traffic and per-(IP, account) failed-attempt window.
-    auth_rate_limiter.check_limit(
-        ip_key,
-        limit=settings.login_ip_rate_limit,
-        window_seconds=settings.auth_rate_limit_window_seconds,
-    )
-    auth_rate_limiter.check_limit(
-        account_ip_key,
-        limit=settings.login_account_rate_limit,
-        window_seconds=settings.auth_rate_limit_window_seconds,
-    )
-
     auth_rate_limiter.record_hit(
         ip_key,
         limit=settings.login_ip_rate_limit,
         window_seconds=settings.auth_rate_limit_window_seconds,
     )
 
+    counter = session_state.login_counter(db, normalized)
     user = db.scalar(select(User).where(User.email == normalized))
-
-    if user is None or not verify_password(user.password_hash, password):
+    if user is None or not verify_password(user.password_hash, password) or not user.is_active:
+        counter.failures += 1
+        locked = counter.failures >= settings.login_account_rate_limit
+        if locked:
+            counter.locked_until = session_state.time() + settings.login_lockout_seconds
         record_audit_event(
-            db,
-            event_type="LOGIN_FAILED",
-            outcome="FAILURE",
-            user_id=user.id if user is not None else None,
-            actor_email=normalized,
-            details="Invalid email or password",
-            ip_address=ip_address,
-            commit=True,
+            db, event_type="LOGIN_FAILED", outcome="FAILURE",
+            user_id=user.id if user else None, actor_email=normalized,
+            details="Invalid email or password", ip_address=ip_address, commit=True,
         )
-        auth_rate_limiter.record_hit(
-            account_ip_key,
-            limit=settings.login_account_rate_limit,
-            window_seconds=settings.auth_rate_limit_window_seconds,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
-        )
+        if locked:
+            raise session_state.locked_error(settings.login_lockout_seconds)
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
 
-    if not user.is_active:
-        record_audit_event(
-            db,
-            event_type="LOGIN_FAILED",
-            outcome="DENIED",
-            user_id=user.id,
-            actor_email=user.email,
-            details="Inactive account attempted login",
-            ip_address=ip_address,
-            commit=True,
-        )
-        auth_rate_limiter.record_hit(
-            account_ip_key,
-            limit=settings.login_account_rate_limit,
-            window_seconds=settings.auth_rate_limit_window_seconds,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
-        )
-
-    # Clear per-(IP, account) failed-attempt history on successful authentication.
-    auth_rate_limiter.reset_key(account_ip_key)
-
+    db.delete(counter)
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
 
-    token, expires_in = create_access_token(user_id=user.id, email=user.email)
+    token, expires_in = session_state.open_session(db, user, user.password_hash)
     record_audit_event(
         db,
         event_type="LOGIN_SUCCESS",
@@ -185,6 +142,7 @@ def logout_user(
     exp_ts = int(token_payload["exp"])
     expires_at = datetime.fromtimestamp(exp_ts, tz=timezone.utc)
 
+    db.execute(delete(ActiveSession).where(ActiveSession.jti == jti))
     existing = db.scalar(select(RevokedToken).where(RevokedToken.jti == jti))
     if existing is None:
         db.add(
@@ -205,3 +163,34 @@ def logout_user(
         commit=False,
     )
     db.commit()
+
+
+def change_password(
+    db: Session, *, user: User, current_password: str, new_password: str, ip_address: str | None
+) -> tuple[str, int]:
+    key = f"password-change:{user.id}"
+    auth_rate_limiter.record_hit(
+        key, limit=settings.login_account_rate_limit,
+        window_seconds=settings.auth_rate_limit_window_seconds,
+    )
+    if not verify_password(user.password_hash, current_password):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    if current_password == new_password:
+        raise HTTPException(status_code=400, detail="Choose a different new password.")
+    new_hash = hash_password(new_password)
+    result = db.execute(
+        update(User).where(User.id == user.id, User.password_hash == user.password_hash)
+        .values(password_hash=new_hash)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Password changed. Sign in again.")
+    record_audit_event(
+        db, event_type="PASSWORD_CHANGED", outcome="SUCCESS", user_id=user.id,
+        actor_email=user.email, details="Password changed", ip_address=ip_address, commit=False,
+    )
+    db.execute(delete(ActiveSession).where(ActiveSession.user_id == user.id))
+    token = session_state.open_session(db, user, new_hash)
+    db.commit()
+    auth_rate_limiter.reset_key(key)
+    return token

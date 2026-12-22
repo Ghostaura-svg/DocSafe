@@ -171,3 +171,64 @@ export function AlertCircleIcon({ className }) {
     </SvgIcon>
   )
 }
+
+export function CpuIcon({ className }) {
+  return (
+    <SvgIcon className={className}>
+      <rect width="16" height="16" x="4" y="4" rx="2" />
+      <rect width="6" height="6" x="9" y="9" rx="1" />
+      <path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2" />
+    </SvgIcon>
+  )
+}
+
+export function PlayIcon({ className }) {
+  return (
+    <SvgIcon className={className}>
+      <polygon points="6 3 20 12 6 21 6 3" />
+    </SvgIcon>
+  )
+}
+
+export function PauseIcon({ className }) {
+  return (
+    <SvgIcon className={className}>
+      <rect x="6" y="4" width="4" height="16" />
+      <rect x="14" y="4" width="4" height="16" />
+    </SvgIcon>
+  )
+}
+
+export function SkipForwardIcon({ className }) {
+  return (
+    <SvgIcon className={className}>
+      <polygon points="5 4 15 12 5 20 5 4" />
+      <line x1="19" x2="19" y1="5" y2="19" />
+    </SvgIcon>
+  )
+}
+
+export function RotateCcwIcon({ className }) {
+  return (
+    <SvgIcon className={className}>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+    </SvgIcon>
+  )
+}
+
+export function ChevronLeftIcon({ className }) {
+  return (
+    <SvgIcon className={className}>
+      <path d="m15 18-6-6 6-6" />
+    </SvgIcon>
+  )
+}
+
+export function ChevronRightIcon({ className }) {
+  return (
+    <SvgIcon className={className}>
+      <path d="m9 18 6-6-6-6" />
+    </SvgIcon>
+  )
+}

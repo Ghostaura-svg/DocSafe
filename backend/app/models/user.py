@@ -9,7 +9,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import Base
 
 if TYPE_CHECKING:
-    from app.models.audit_log import AuditLog
     from app.models.document import Document
 
 
@@ -17,6 +16,8 @@ class User(Base):
     """Registered DocuSafe user account."""
 
     __tablename__ = "users"
+    # Historical audit IDs must never be issued to a later account.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -36,4 +37,3 @@ class User(Base):
         back_populates="owner",
         cascade="all, delete-orphan",
     )
-    audit_logs: Mapped[list["AuditLog"]] = relationship(back_populates="user")

@@ -1,4 +1,4 @@
-"""Protected document vault routes: upload, list, metadata, download, and delete."""
+"""Protected document vault routes: upload, AES visualizer trace, list, download, and delete."""
 
 from typing import Annotated
 from urllib.parse import quote
@@ -13,10 +13,14 @@ from app.schemas.document import DocumentListResponse, DocumentResponse
 from app.security.dependencies import get_current_user
 from app.services.audit_service import get_client_ip
 from app.services.document_service import (
+    commit_visualized_upload,
     delete_owned_document,
     download_owned_document,
+    get_document_ciphertext_preview,
     get_owned_document,
     list_user_documents,
+    prepare_visualized_upload,
+    upload_and_visualize_document,
     upload_document,
 )
 
@@ -32,6 +36,18 @@ def _build_content_disposition(filename: str) -> str:
     return f'attachment; filename="{ascii_fallback}"; filename*=UTF-8\'\'{encoded}'
 
 
+async def _read_upload_with_size_guard(file: UploadFile) -> bytes:
+    max_bytes = settings.max_upload_size_bytes
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        max_mb = max_bytes // (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"File exceeds the maximum allowed size of {max_mb} MB.",
+        )
+    return content
+
+
 @router.post(
     "",
     response_model=DocumentResponse,
@@ -44,16 +60,7 @@ async def upload(
     db: Annotated[Session, Depends(get_db)],
     file: UploadFile = File(...),
 ) -> DocumentResponse:
-    # Read with a 1-byte guard beyond max_upload_size_bytes to avoid buffering huge payloads.
-    max_bytes = settings.max_upload_size_bytes
-    content = await file.read(max_bytes + 1)
-    if len(content) > max_bytes:
-        max_mb = max_bytes // (1024 * 1024)
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"File exceeds the maximum allowed size of {max_mb} MB.",
-        )
-
+    content = await _read_upload_with_size_guard(file)
     document = upload_document(
         db,
         user=current_user,
@@ -63,6 +70,80 @@ async def upload(
         ip_address=get_client_ip(request),
     )
     return DocumentResponse.model_validate(document)
+
+
+@router.post(
+    "/prepare-visualize",
+    summary="Stage an upload and return a GCM trace or an independent AES block lesson",
+)
+async def prepare_visualize(
+    response: Response,
+    current_user: Annotated[User, Depends(get_current_user)],
+    file: UploadFile = File(...),
+    block_demo: bool = False,
+    gcm_demo: bool = False,
+) -> dict[str, object]:
+    content = await _read_upload_with_size_guard(file)
+    response.headers["Cache-Control"] = "no-store"
+    return prepare_visualized_upload(
+        user=current_user,
+        filename=file.filename,
+        content_type=file.content_type,
+        content=content,
+        block_demo=block_demo,
+        gcm_demo=gcm_demo,
+    )
+
+
+@router.post(
+    "/commit-visualize/{preview_id}",
+    status_code=status.HTTP_201_CREATED,
+    summary="Encrypt and save the complete staged file after completing AES animation",
+)
+def commit_visualize(
+    preview_id: str,
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, object]:
+    document, preview = commit_visualized_upload(
+        db,
+        preview_id=preview_id,
+        user=current_user,
+        ip_address=get_client_ip(request),
+    )
+    return {
+        "document": DocumentResponse.model_validate(document),
+        "preview": preview,
+    }
+
+
+@router.post(
+    "/encrypt-visualize",
+    status_code=status.HTTP_201_CREATED,
+    summary="Encrypt and store an uploaded document and return the AES-128-GCM Block 1 trace",
+)
+async def upload_and_visualize(
+    response: Response,
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    file: UploadFile = File(...),
+) -> dict[str, object]:
+    content = await _read_upload_with_size_guard(file)
+    response.headers["Cache-Control"] = "no-store"
+    document, trace = upload_and_visualize_document(
+        db,
+        user=current_user,
+        filename=file.filename,
+        content_type=file.content_type,
+        content=content,
+        ip_address=get_client_ip(request),
+    )
+    return {
+        "document": DocumentResponse.model_validate(document),
+        "trace": trace,
+    }
 
 
 @router.get(
@@ -111,6 +192,24 @@ def get_document_detail(
         action_name="view metadata",
     )
     return DocumentResponse.model_validate(document)
+
+
+@router.get(
+    "/{document_id}/ciphertext-preview",
+    summary="Return non-secret stored ciphertext prefix and GCM tag for verification",
+)
+def preview_ciphertext(
+    document_id: int,
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, object]:
+    return get_document_ciphertext_preview(
+        db,
+        document_id=document_id,
+        user=current_user,
+        ip_address=get_client_ip(request),
+    )
 
 
 @router.get(

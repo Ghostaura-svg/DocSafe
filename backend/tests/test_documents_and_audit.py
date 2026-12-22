@@ -28,7 +28,7 @@ def _register_and_login(client: TestClient, full_name: str, email: str, password
 def test_encrypted_upload_download_delete_and_storage_confidentiality(
     client: TestClient, db_session: Session
 ) -> None:
-    token = _register_and_login(client, "Owner One", "owner@example.com", "OwnerPass123")
+    token = _register_and_login(client, "Owner One", "owner@example.com", "OwnerPass123!")
     headers = {"Authorization": f"Bearer {token}"}
     plaintext = b"Confidential DocuSafe contract payload 2026."
 
@@ -50,7 +50,7 @@ def test_encrypted_upload_download_delete_and_storage_confidentiality(
     meta = upload_resp.json()
     assert meta["original_filename"] == "secret_contract.txt"
     assert meta["file_size"] == len(plaintext)
-    assert meta["encryption_algorithm"] == "AES-256-GCM"
+    assert meta["encryption_algorithm"] == "AES-128-GCM"
     assert "stored_filename" not in meta
     assert "wrapped_dek" not in meta
     assert "nonce" not in meta
@@ -91,8 +91,8 @@ def test_encrypted_upload_download_delete_and_storage_confidentiality(
 def test_cross_user_authorization_and_audit_isolation(
     client: TestClient, db_session: Session
 ) -> None:
-    token_a = _register_and_login(client, "User Alpha", "alpha@example.com", "AlphaPass123")
-    token_b = _register_and_login(client, "User Beta", "beta@example.com", "BetaPass123")
+    token_a = _register_and_login(client, "User Alpha", "alpha@example.com", "AlphaPass123!")
+    token_b = _register_and_login(client, "User Beta", "beta@example.com", "BetaPass123!")
 
     upload = client.post(
         "/api/documents",
@@ -123,7 +123,7 @@ def test_cross_user_authorization_and_audit_isolation(
 def test_ciphertext_tampering_and_missing_file_reliability(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    token = _register_and_login(client, "Tamper Test", "tamper@example.com", "TamperPass123")
+    token = _register_and_login(client, "Tamper Test", "tamper@example.com", "TamperPass123!")
     headers = {"Authorization": f"Bearer {token}"}
 
     upload = client.post(
@@ -168,7 +168,7 @@ def test_ciphertext_tampering_and_missing_file_reliability(
 def test_upload_and_delete_failure_cleanup_reliability(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    token = _register_and_login(client, "Rel Test", "reliable@example.com", "RelPass123")
+    token = _register_and_login(client, "Rel Test", "reliable@example.com", "RelPass123!")
     headers = {"Authorization": f"Bearer {token}"}
 
     # 1. Simulate filesystem write failure during upload -> no DB record created.
@@ -186,8 +186,11 @@ def test_upload_and_delete_failure_cleanup_reliability(
     assert db_session.scalars(select(Document)).all() == []
 
     # 2. Simulate DB commit failure after encrypted write -> newly written .enc file cleaned up.
+    commit = db_session.commit
     def failing_commit():
-        raise RuntimeError("Simulated DB commit failure")
+        if db_session.new or db_session.deleted:
+            raise RuntimeError("Simulated DB commit failure")
+        commit()
 
     with monkeypatch.context() as mp:
         mp.setattr(db_session, "commit", failing_commit)
@@ -226,7 +229,7 @@ def test_upload_and_delete_failure_cleanup_reliability(
 def test_audit_log_immutability_and_hash_chain_verification(
     client: TestClient, db_session: Session
 ) -> None:
-    token = _register_and_login(client, "Audit Owner", "audit@example.com", "AuditPass123")
+    token = _register_and_login(client, "Audit Owner", "audit@example.com", "AuditPass123!")
     headers = {"Authorization": f"Bearer {token}"}
     client.post(
         "/api/documents",
@@ -255,8 +258,9 @@ def test_audit_log_immutability_and_hash_chain_verification(
     db_session.rollback()
 
 
-def test_concurrent_uploads_produce_distinct_encrypted_files(client: TestClient) -> None:
-    token = _register_and_login(client, "Concurrent User", "conc@example.com", "ConcPass123")
+def test_concurrent_uploads_produce_distinct_encrypted_files(concurrent_client: TestClient) -> None:
+    client = concurrent_client
+    token = _register_and_login(client, "Concurrent User", "conc@example.com", "ConcPass123!")
     headers = {"Authorization": f"Bearer {token}"}
 
     def do_upload(idx: int) -> int:
@@ -279,7 +283,7 @@ def test_concurrent_uploads_produce_distinct_encrypted_files(client: TestClient)
 def test_database_storage_backend_roundtrip_tamper_and_local_fallback(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    token = _register_and_login(client, "Cloud User", "cloud@example.com", "CloudPass123")
+    token = _register_and_login(client, "Cloud User", "cloud@example.com", "CloudPass123!")
     headers = {"Authorization": f"Bearer {token}"}
 
     # 1. Upload one document in local mode first (simulating legacy/local file)

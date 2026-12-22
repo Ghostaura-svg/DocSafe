@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
 # Set isolated test secrets before importing application settings/modules.
 os.environ.setdefault("JWT_SECRET_KEY", "test-jwt-secret-key-at-least-32-chars-long")
@@ -61,9 +60,8 @@ def db_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Ses
     monkeypatch.setattr(settings, "register_ip_rate_limit", 5)
 
     engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
+        f"sqlite+pysqlite:///{(tmp_path / 'vault.db').as_posix()}",
         connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
     )
     TestingSessionLocal = sessionmaker(
         bind=engine,
@@ -98,3 +96,18 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     with TestClient(fastapi_app) as test_client:
         yield test_client
     fastapi_app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def concurrent_client(db_session):
+    # Match production's request-scoped transactions when the same client is used in threads.
+    def isolated_session():
+        with Session(db_session.get_bind(), autoflush=False, expire_on_commit=False) as session:
+            yield session
+
+    fastapi_app.dependency_overrides[get_db] = isolated_session
+    try:
+        with TestClient(fastapi_app) as test_client:
+            yield test_client
+    finally:
+        fastapi_app.dependency_overrides.clear()

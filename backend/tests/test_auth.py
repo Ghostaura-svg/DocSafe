@@ -32,7 +32,7 @@ def test_registration_stores_argon2id_hash_and_rejects_duplicates(
         json={
             "full_name": "Alice Security",
             "email": "  Alice@Example.COM ",
-            "password": "StrongPassword1",
+            "password": "StrongPassword1!",
         },
     )
     assert resp.status_code == 201
@@ -45,14 +45,14 @@ def test_registration_stores_argon2id_hash_and_rejects_duplicates(
     user_in_db = db_session.scalar(select(User).where(User.email == "alice@example.com"))
     assert user_in_db is not None
     assert user_in_db.password_hash.startswith("$argon2id$")
-    assert user_in_db.password_hash != "StrongPassword1"
+    assert user_in_db.password_hash != "StrongPassword1!"
 
     dup_resp = client.post(
         "/api/auth/register",
         json={
             "full_name": "Alice Again",
             "email": "alice@example.com",
-            "password": "AnotherPassword2",
+            "password": "OtherPassword2!",
         },
     )
     assert dup_resp.status_code == 409
@@ -66,13 +66,13 @@ def test_login_jwt_logout_revocation_and_invalid_credentials(
         json={
             "full_name": "Bob Vault",
             "email": "bob@example.com",
-            "password": "VaultPassword9",
+            "password": "VaultPassword9!",
         },
     )
 
     bad_login = client.post(
         "/api/auth/login",
-        json={"email": "bob@example.com", "password": "WrongPassword9"},
+        json={"email": "bob@example.com", "password": "WrongPassword9!"},
     )
     assert bad_login.status_code == 401
 
@@ -81,11 +81,11 @@ def test_login_jwt_logout_revocation_and_invalid_credentials(
     )
     assert failed_audit is not None
     assert failed_audit.outcome == "FAILURE"
-    assert "WrongPassword9" not in (failed_audit.details or "")
+    assert "WrongPassword9!" not in (failed_audit.details or "")
 
     good_login = client.post(
         "/api/auth/login",
-        json={"email": "bob@example.com", "password": "VaultPassword9"},
+        json={"email": "bob@example.com", "password": "VaultPassword9!"},
     )
     assert good_login.status_code == 200
     token_data = good_login.json()
@@ -127,13 +127,13 @@ def test_inactive_user_rejected(client: TestClient, db_session: Session) -> None
         json={
             "full_name": "Inactive User",
             "email": "inactive@example.com",
-            "password": "ValidPassword1",
+            "password": "ValidPassword1!",
         },
     )
     assert reg.status_code == 201
     login = client.post(
         "/api/auth/login",
-        json={"email": "inactive@example.com", "password": "ValidPassword1"},
+        json={"email": "inactive@example.com", "password": "ValidPassword1!"},
     )
     token = login.json()["access_token"]
 
@@ -149,7 +149,7 @@ def test_inactive_user_rejected(client: TestClient, db_session: Session) -> None
     assert (
         client.post(
             "/api/auth/login",
-            json={"email": "inactive@example.com", "password": "ValidPassword1"},
+            json={"email": "inactive@example.com", "password": "ValidPassword1!"},
         ).status_code
         == 401
     )
@@ -158,68 +158,73 @@ def test_inactive_user_rejected(client: TestClient, db_session: Session) -> None
 def test_login_rate_limiting_and_window_expiry(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    current_time = [1000.0]
-    monkeypatch.setattr(auth_rate_limiter, "_time_fn", lambda: current_time[0])
-    monkeypatch.setattr(settings, "login_account_rate_limit", 3)
-    monkeypatch.setattr(settings, "login_ip_rate_limit", 10)
-    monkeypatch.setattr(settings, "auth_rate_limit_window_seconds", 60)
+    from app.security import session_state
+    clock = [1000.0]
+    monkeypatch.setattr(session_state, "time", lambda: clock[0])
+    monkeypatch.setattr(settings, "login_lockout_seconds", 30)
+    credentials = {"email": "rate@example.com", "password": "Orchid!82"}
+    assert client.post("/api/auth/register", json={**credentials, "full_name": "Rate User"}).status_code == 201
+    def login(email, password="wrong"):
+        return client.post("/api/auth/login", json={"email": email, "password": password})
 
-    client.post(
-        "/api/auth/register",
-        json={
-            "full_name": "Rate User",
-            "email": "rate@example.com",
-            "password": "ValidPassword1",
-        },
-    )
+    for address in ("rate@example.com", "unknown@example.com"):
+        for _ in range(4):
+            assert login(address).status_code == 401
+        locked = login(address.upper())
+        assert locked.status_code == 429
+        assert locked.headers["retry-after"] == "30"
+    other = {**credentials, "email": "other@example.com"}
+    assert client.post("/api/auth/register", json={**other, "full_name": "Other User"}).status_code == 201
+    assert client.post("/api/auth/login", json=other).status_code == 200
+    clock[0] += 29
+    assert login(**credentials).status_code == 429
+    clock[0] += 1
+    assert login(**credentials).status_code == 200
+    assert login(credentials["email"]).status_code == 401
 
-    # Normal login works
-    ok_resp = client.post(
-        "/api/auth/login",
-        json={"email": "rate@example.com", "password": "ValidPassword1"},
-    )
-    assert ok_resp.status_code == 200
 
-    # 3 failed attempts succeed with 401; 4th triggers 429 without revealing email existence
-    for _ in range(3):
-        fail_resp = client.post(
-            "/api/auth/login",
-            json={"email": "rate@example.com", "password": "WrongPassword1"},
-        )
-        assert fail_resp.status_code == 401
+def test_login_success_resets_failure_count(client):
+    a = {"email": "reset@example.com", "password": "Walnut.lamp85"}
+    assert client.post("/api/auth/register", json={**a, "full_name": "Example User"}).status_code == 201
+    for _ in range(2):
+        for _ in range(4):
+            assert client.post("/api/auth/login", json={**a, "password": "wrong"}).status_code == 401
+        assert client.post("/api/auth/login", json=a).status_code == 200
 
-    limited_resp = client.post(
-        "/api/auth/login",
-        json={"email": "rate@example.com", "password": "ValidPassword1"},
-    )
-    assert limited_resp.status_code == 429
-    assert "Retry-After" in limited_resp.headers
-    assert "exists" not in limited_resp.json()["detail"].lower()
 
-    # Unknown email also gets same generic 429 behavior after 3 failures
-    for _ in range(3):
-        assert (
-            client.post(
-                "/api/auth/login",
-                json={"email": "nonexistent@example.com", "password": "WrongPassword1"},
-            ).status_code
-            == 401
-        )
-    assert (
-        client.post(
-            "/api/auth/login",
-            json={"email": "nonexistent@example.com", "password": "WrongPassword1"},
-        ).status_code
-        == 429
-    )
+def test_idle_timeout_and_private_endpoints(client, monkeypatch):
+    from app.security import session_state
+    clock = [1000.0]
+    monkeypatch.setattr(session_state, "time", lambda: clock[0])
+    creds = {"email": "idle@example.com", "password": "Walnut+coffee!76"}
+    client.post("/api/auth/register", json={**creds, "full_name": "Idle User"})
+    def auth():
+        token = client.post("/api/auth/login", json=creds).json()["access_token"]
+        return {"Authorization": "Bearer " + token}
+    first, second = auth(), auth()
+    clock[0] += 899
+    assert client.get("/api/auth/me", headers=first).status_code == 200
+    clock[0] += 1
+    assert client.get("/api/documents", headers=second).status_code == 401
+    assert client.get("/api/documents", headers=first).status_code == 200
+    clock[0] += 900
+    for path in ["/api/documents", "/api/auth/me", "/api/documents/policy"]:
+        for headers in [first, {}, {"Authorization": "Bearer fake"}]:
+            assert client.get(path, headers=headers).status_code == 401
 
-    # Once the rate-limit window expires, normal login works again
-    current_time[0] += 61.0
-    recovered_resp = client.post(
-        "/api/auth/login",
-        json={"email": "rate@example.com", "password": "ValidPassword1"},
-    )
-    assert recovered_resp.status_code == 200
+
+def test_weak_or_script_like_password_handling(client):
+    info = {"email": "values@example.com", "full_name": "Example User"}
+    for weak in ["abc123", "a"*24, "passwordpasswordpassword"]:
+        rejected = client.post("/api/auth/register", json={**info, "password": weak})
+        assert rejected.status_code == 422
+        assert weak not in rejected.text
+    literal = "<script>A1!</s>"
+    registered = client.post("/api/auth/register", json={**info, "password": literal})
+    assert registered.status_code == 201 and literal not in registered.text
+    login = client.post("/api/auth/login", json={"email": info["email"], "password": literal})
+    assert login.status_code == 200 and literal not in login.text
+    assert login.headers["cache-control"] == "no-store"
 
 
 def test_registration_rate_limiting(
@@ -234,7 +239,7 @@ def test_registration_rate_limiting(
             json={
                 "full_name": f"User {idx}",
                 "email": f"reg{idx}@example.com",
-                "password": "ValidPassword1",
+                "password": "ValidPassword1!",
             },
         )
         assert resp.status_code == 201
@@ -244,7 +249,60 @@ def test_registration_rate_limiting(
         json={
             "full_name": "User Blocked",
             "email": "reg_blocked@example.com",
-            "password": "ValidPassword1",
+            "password": "ValidPassword1!",
         },
     )
     assert blocked.status_code == 429
+
+
+def test_password_change_and_session_rotation(client):
+    login = {"email": "rotate@example.com", "password": "Original123!"}
+    client.post("/api/auth/register", json={**login, "full_name": "Test User"})
+    def headers(response):
+        return {"Authorization": "Bearer " + response.json()["access_token"]}
+    old = headers(client.post("/api/auth/login", json=login))
+    other = headers(client.post("/api/auth/login", json=login))
+    def change(current, new):
+        return client.post("/api/auth/password", headers=old, json={
+            "current_password": current, "new_password": new,
+        })
+    assert change("Invalid123", "Replacement456!").status_code == 400
+    assert change("Original123!", "Original123!").status_code == 400
+    assert change("Original123!", "weak").status_code == 422
+    new = headers(change("Original123!", "Replacement456!"))
+    for token in [old, other]:
+        assert client.get("/api/auth/me", headers=token).status_code == 401
+    assert client.get("/api/auth/me", headers=new).status_code == 200
+    assert client.post("/api/auth/login", json=login).status_code == 401
+    login["password"] = "Replacement456!"
+    assert client.post("/api/auth/login", json=login).status_code == 200
+
+
+@pytest.mark.parametrize("candidate", [
+    "Abcde1!", "Abcdefghijklmn12!", "abcdef1!", "Abcdefg!", "Abcdefg1", "Abcdef1 ",
+])
+def test_new_password_policy_rejects_invalid_values(client, candidate):
+    account = {"full_name": "Policy User", "email": "policy@example.com"}
+    result = client.post("/api/auth/register", json={**account, "password": candidate})
+    assert result.status_code == 422
+    assert candidate not in result.text
+
+
+def test_password_boundaries_and_legacy_sign_in(client, db_session):
+    from app.security.passwords import hash_password
+
+    email = "boundary@example.com"
+    legacy = "Existing long phrase from previous policy"
+    db_session.add(User(email=email, full_name="Existing", password_hash=hash_password(legacy)))
+    db_session.commit()
+    for current, new in [(legacy, "ABCDEF1!"), ("ABCDEF1!", "Abcdefghijklmn1!")]:
+        login = client.post("/api/auth/login", json={"email": email, "password": current})
+        headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+        def change(password):
+            return client.post("/api/auth/password", headers=headers, json={
+                "current_password": current, "new_password": password,
+            })
+        assert change("abcdef1!").status_code == 422
+        assert change("Abcdefghijklmn12!").status_code == 422
+        assert change(new).status_code == 200
+    assert client.post("/api/auth/login", json={"email": email, "password": new}).status_code == 200

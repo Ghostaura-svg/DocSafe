@@ -14,16 +14,10 @@ load_dotenv(BACKEND_DIR / ".env")
 DEFAULT_ALLOWED_EXTENSIONS: tuple[str, ...] = (
     ".pdf",
     ".txt",
-    ".md",
-    ".csv",
-    ".json",
     ".doc",
     ".docx",
     ".xls",
     ".xlsx",
-    ".png",
-    ".jpg",
-    ".jpeg",
 )
 
 
@@ -119,6 +113,9 @@ class Settings:
     login_ip_rate_limit: int = field(
         default_factory=lambda: int(os.getenv("LOGIN_IP_RATE_LIMIT", "15"))
     )
+    login_lockout_seconds: int = field(
+        default_factory=lambda: max(1, int(os.getenv("LOGIN_LOCKOUT_SECONDS", "30")))
+    )
     login_account_rate_limit: int = field(
         default_factory=lambda: int(os.getenv("LOGIN_ACCOUNT_RATE_LIMIT", "5"))
     )
@@ -150,7 +147,7 @@ class Settings:
         return keys
 
     def get_master_key_bytes(self, key_version: int | None = None) -> bytes:
-        """Return the 256-bit (32-byte) master key-wrapping key for the requested version."""
+        """Return the 32-byte HKDF master secret for the requested version."""
         target_version = key_version if key_version is not None else self.active_master_key_version
         key_map = self.get_master_key_map()
         if target_version not in key_map:

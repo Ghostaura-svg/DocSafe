@@ -1,4 +1,7 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(
+  /\/$/,
+  '',
+)
 
 const TOKEN_STORAGE_KEY = 'docusafe_access_token'
 
@@ -29,7 +32,10 @@ async function parseErrorMessage(response) {
   return `Request failed with status ${response.status}`
 }
 
-async function apiRequest(path, { token, method = 'GET', body, headers = {}, onUnauthorized } = {}) {
+async function apiRequest(
+  path,
+  { token, method = 'GET', body, headers = {}, onUnauthorized } = {},
+) {
   const requestHeaders = { ...headers }
   if (token) {
     requestHeaders.Authorization = `Bearer ${token}`
@@ -51,7 +57,9 @@ async function apiRequest(path, { token, method = 'GET', body, headers = {}, onU
   }
 
   if (!response.ok) {
-    throw new Error(await parseErrorMessage(response))
+    const error = new Error(await parseErrorMessage(response))
+    if (response.status === 429) error.retryAfter = Number(response.headers.get('Retry-After'))
+    throw error
   }
 
   if (response.status === 204) {
@@ -100,10 +108,34 @@ export function listDocuments(token, onUnauthorized) {
   return apiRequest('/api/documents', { token, onUnauthorized })
 }
 
-export function uploadDocument(token, file, { onProgress, onUnauthorized } = {}) {
+export function deleteAccount(token, password, onUnauthorized) {
+  return apiRequest('/api/auth/me', {
+    token,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: password }),
+    onUnauthorized,
+  })
+}
+
+export function changePassword(token, current, next, onUnauthorized) {
+  return apiRequest('/api/auth/password', {
+    token,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: current, new_password: next }),
+    onUnauthorized,
+  })
+}
+
+export function uploadDocument(token, file, options = {}) {
+  return sendFile('/api/documents', token, file, options)
+}
+
+function sendFile(path, token, file, { onProgress, onUnauthorized }) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `${API_BASE_URL}/api/documents`)
+    xhr.open('POST', API_BASE_URL + path)
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`)
     }
@@ -204,4 +236,38 @@ export function deleteDocument(token, documentId, onUnauthorized) {
 
 export function listAuditLogs(token, limit = 50, onUnauthorized) {
   return apiRequest(`/api/audit-logs?limit=${limit}`, { token, onUnauthorized })
+}
+
+export function prepareVisualizeDocument(token, file, onUnauthorized, mode, onProgress) {
+  const query = mode === 'gcm' ? 'gcm_demo=true' : 'block_demo=true'
+  return sendFile('/api/documents/prepare-visualize?' + query, token, file, {
+    onUnauthorized,
+    onProgress,
+  })
+}
+
+export function commitVisualizeDocument(token, previewId, onUnauthorized) {
+  return apiRequest(`/api/documents/commit-visualize/${previewId}`, {
+    method: 'POST',
+    token,
+    onUnauthorized,
+  })
+}
+
+export function uploadAndVisualizeDocument(token, file, onUnauthorized) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return apiRequest('/api/documents/encrypt-visualize', {
+    method: 'POST',
+    token,
+    body: formData,
+    onUnauthorized,
+  })
+}
+
+export function fetchCiphertextPreview(token, documentId, onUnauthorized) {
+  return apiRequest(`/api/documents/${documentId}/ciphertext-preview`, {
+    token,
+    onUnauthorized,
+  })
 }

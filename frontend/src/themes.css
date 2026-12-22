@@ -1,0 +1,190 @@
+[data-palette='default'] {
+  --primary: #07090d;
+  --highlight: #205de2;
+  --paper: white;
+}
+[data-palette='forest'] {
+  --primary: #0b1f17;
+  --highlight: #16a34a;
+  --paper: #f1faf6;
+}
+[data-palette='ocean'] {
+  --primary: #0a1f3d;
+  --highlight: #2563eb;
+  --paper: #f5f8ff;
+}
+[data-palette='mint'] {
+  --primary: #07332e;
+  --highlight: #0d9488;
+  --paper: #effcf8;
+}
+[data-palette='amber'] {
+  --primary: #0f172a;
+  --highlight: #f59e0b;
+  --paper: #fff9e6;
+}
+
+:root {
+  --glow: color-mix(in srgb, var(--highlight) 60%, white);
+  --tint: color-mix(in srgb, var(--highlight) 11%, white);
+  --night: color-mix(in srgb, var(--primary) 82%, black);
+}
+:root:not([data-palette='default']) {
+  --text: var(--primary);
+  --blue: color-mix(in srgb, var(--highlight) 54%, var(--primary));
+  --grey: color-mix(in srgb, var(--paper) 94%, var(--primary));
+  --accent: linear-gradient(
+    115deg,
+    var(--blue),
+    color-mix(in srgb, var(--highlight) 75%, var(--primary))
+  );
+  --rule: color-mix(in srgb, var(--primary) 16%, transparent);
+  background: var(--paper);
+}
+:root[data-palette='amber'] {
+  --accent: linear-gradient(115deg, #874305, #aa5200);
+  & .btn.primary {
+    background: linear-gradient(115deg, #ffca55, var(--highlight));
+    color: var(--primary);
+  }
+}
+:root:not([data-palette='default']) {
+  & .dashboard,
+  & .welcome,
+  & .auth-page {
+    background: var(--paper);
+  }
+  & .auth-page .site-header,
+  & .auth-blade,
+  & .pill-nav::before,
+  & .auth-submit,
+  & .logout-button,
+  & .visualizer .result .face:not(.previous),
+  & .ciphertext .block-hex {
+    background: var(--primary);
+  }
+  & .auth-info > span {
+    color: var(--glow);
+  }
+  & .auth-info em {
+    background-image: linear-gradient(115deg, var(--glow), var(--highlight));
+  }
+  & .dashboard .site-header {
+    background: linear-gradient(
+      105deg,
+      var(--night) 5%,
+      var(--primary) 39%,
+      var(--glow) 71%,
+      var(--paper) 87%
+    );
+  }
+  & .site-header .avatar {
+    background: linear-gradient(135deg, var(--paper), var(--glow));
+    color: var(--primary);
+    border-color: var(--glow);
+  }
+  & .site-header .avatar:is(:hover, [aria-current]) {
+    box-shadow:
+      0 0 0 2px white,
+      0 0 0 4px var(--highlight);
+  }
+
+  & .drop-zone {
+    background-color: color-mix(in srgb, var(--paper), white);
+    border-color: var(--glow);
+  }
+  & .drop-zone:is(:hover, .drag),
+  & .stats div:hover {
+    border-color: var(--highlight);
+    box-shadow: 0 6px 24px var(--tint);
+  }
+  & .tile {
+    background: var(--primary);
+    color: var(--glow);
+  }
+  & .stats div svg,
+  & .lesson-choices label:has(:checked) {
+    background: var(--tint);
+  }
+  & .stats div {
+    border-color: var(--rule);
+  }
+  & .profile span {
+    color: var(--primary);
+  }
+  & .auth-submit:hover {
+    background: var(--accent);
+  }
+}
+.palette-picker {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  padding: 16px 0 0;
+  margin: 4px 0 0;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+}
+.palette-picker legend {
+  float: left;
+  width: 100%;
+  font-weight: 750;
+  font-size: 1.04rem;
+  margin-bottom: 12px;
+}
+.palette-picker label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  font-size: 0.89rem;
+  font-weight: 650;
+  margin: 7px 0;
+  cursor: pointer;
+}
+.palette-picker input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.palette-picker label:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.palette-picker label:hover {
+  border-color: var(--blue);
+}
+.palette-picker label:has(:checked) {
+  border-color: var(--blue);
+  background: var(--tint);
+  color: var(--blue);
+}
+.palette-picker svg {
+  margin-left: auto;
+}
+.swatches {
+  display: flex;
+  width: 36%;
+  height: 22px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid #0002;
+}
+.swatches i {
+  flex: 1;
+  background: var(--primary);
+}
+.swatches i:nth-child(2) {
+  background: var(--highlight);
+}
+.swatches i:last-child {
+  background: var(--paper);
+}
+.palette-picker small {
+  color: var(--muted);
+}

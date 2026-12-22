@@ -1,0 +1,453 @@
+.auth-page {
+  background: var(--grey);
+  padding-bottom: 40px;
+}
+.auth-page .mast {
+  height: clamp(72px, 10vh, 98px);
+}
+.auth-shell {
+  container-type: inline-size;
+  --rest: translateX(48%);
+  position: relative;
+  isolation: isolate;
+  margin: clamp(12px, 5vh, 64px) auto 0;
+  width: min(90%, 1090px);
+  min-height: clamp(560px, 61vw, 654px);
+  display: grid;
+  grid-template-columns: 4.6% 37% 1fr 37% 4.6%;
+  grid-template-rows: auto;
+  align-items: center;
+  background: white;
+  border-radius: 32px;
+  overflow: hidden;
+  box-shadow: 0 16px 44px #0000000c;
+}
+.register .auth-shell {
+  --rest: translateX(-48%);
+}
+/* The two diagonal edges are parallel. At zero translation the panel
+   extends past both sides of the shell so the form swap stays concealed. */
+.auth-blade {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 -22%;
+  width: 144%;
+  background: black;
+  clip-path: polygon(0 0, 90% 0, 100% 100%, 10% 100%);
+  transform: var(--rest);
+  pointer-events: none;
+}
+.cover .auth-blade {
+  animation: coverForm 0.44s cubic-bezier(0.58, 0, 0.86, 0.66) both;
+}
+.reveal .auth-blade {
+  animation: revealForm 0.44s cubic-bezier(0.14, 0.34, 0.42, 1) both;
+}
+@keyframes revealForm {
+  from {
+    transform: translate(0);
+  }
+  to {
+    transform: var(--rest);
+  }
+}
+@keyframes coverForm {
+  from {
+    transform: var(--rest);
+  }
+  to {
+    transform: translate(0);
+  }
+}
+.cover .auth-fields,
+.reveal .auth-fields {
+  pointer-events: none;
+}
+.auth-info,
+.auth-fields {
+  grid-row: 1;
+  min-width: 0;
+}
+.auth-fields,
+.register .auth-info {
+  grid-column: 2;
+}
+.auth-info,
+.register .auth-fields {
+  grid-column: 4;
+}
+.auth-info {
+  position: relative;
+  z-index: 2;
+  color: white;
+  padding-left: 1.5%;
+  max-width: 93%;
+}
+.auth-info > span {
+  font: 700 0.82rem var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: #5084ff;
+}
+.auth-info h2 {
+  font:
+    400 clamp(48px, 5vw, 68px) / 0.98 Georgia,
+    'Times New Roman',
+    serif;
+  letter-spacing: -0.045em;
+  margin: 19px 0 25px;
+}
+.auth-info h2 em {
+  color: #4b80ff;
+  background: linear-gradient(115deg, #5084ff, #1e55c9);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.auth-info p {
+  font-size: clamp(16px, 1.35vw, 19px);
+  line-height: 1.55;
+  color: var(--grey);
+}
+.auth-fields {
+  padding-block: 40px;
+}
+.auth-fields h1 {
+  color: black;
+  font-weight: 800;
+  font-size: clamp(28px, 2.3vw, 34px);
+  letter-spacing: -0.04em;
+  margin-bottom: clamp(27px, 3.2vw, 46px);
+}
+.auth-fields h1:after {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 4px;
+  border-radius: 8px;
+  background: var(--blue);
+  margin-top: 13px;
+}
+.auth-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-bottom: 2px solid #0004;
+  transition: border-color 0.2s;
+  padding-top: 14px;
+}
+.auth-line:focus-within {
+  border-color: var(--blue);
+}
+.auth-line input {
+  background: transparent;
+  color: black;
+  width: 100%;
+  min-width: 0;
+  border: none;
+  outline: none;
+  font-weight: 550;
+  font-size: 1.1rem;
+  height: 47px;
+  padding: 0 42px 0 0;
+}
+.auth-line label {
+  position: absolute;
+  left: 0;
+  bottom: 11px;
+  color: var(--muted);
+  transform-origin: left center;
+  transition:
+    transform 0.22s,
+    color 0.22s;
+  font-size: 1.1rem;
+  pointer-events: none;
+}
+.auth-line input:focus + label,
+.auth-line input:not(:placeholder-shown) + label,
+.auth-line input:autofill + label {
+  color: var(--blue);
+  transform: translateY(-32px) scale(0.76);
+}
+.auth-line > svg,
+.auth-line .visibility {
+  position: absolute;
+  right: 0;
+  color: var(--muted);
+}
+.auth-line > svg {
+  right: 6px;
+  pointer-events: none;
+}
+.auth-line .visibility {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 40px;
+  border-radius: 50%;
+}
+.auth-line .visibility:hover {
+  color: var(--blue);
+  background: var(--grey);
+}
+.auth-line + .auth-line {
+  margin-top: 40px;
+}
+.register .auth-line + .auth-line {
+  margin-top: 17px;
+}
+.auth-fields small {
+  display: block;
+  margin: 8px 0 15px;
+  line-height: 1.45;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.auth-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 38px;
+  font-size: 0.91rem;
+}
+.auth-options label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.auth-options input {
+  width: 18px;
+  height: 18px;
+  accent-color: black;
+}
+.auth-options button,
+.auth-alt button {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+  font-weight: 700;
+}
+.auth-options button:hover,
+.auth-alt button:hover {
+  color: black;
+}
+.auth-help {
+  margin-top: 14px;
+  display: flex;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+.auth-help svg {
+  flex: none;
+}
+.auth-submit {
+  margin: 22px 0 0;
+  width: 100%;
+  min-height: 60px;
+  background: black;
+  color: white;
+  font-size: 1.06rem;
+  box-shadow: 0 8px 16px #0002;
+}
+.auth-submit:hover {
+  transform: translateY(-2px);
+  background: var(--accent);
+}
+.auth-alt {
+  margin: 19px 0 0;
+  font-size: 0.96rem;
+}
+.auth-alt button {
+  color: black;
+  text-decoration-color: var(--blue);
+}
+.auth-alt button:hover {
+  color: var(--blue);
+}
+.auth-fields .status {
+  margin-top: 16px;
+}
+@media (max-height: 820px) and (min-width: 761px) {
+  .auth-shell {
+    margin-top: 8px;
+    min-height: clamp(548px, 78vh, 630px);
+  }
+  .auth-fields {
+    padding-block: 28px;
+  }
+  .auth-fields h1 {
+    margin-bottom: 24px;
+  }
+  .register .auth-line + .auth-line {
+    margin-top: 12px;
+  }
+  .auth-submit {
+    min-height: 54px;
+  }
+}
+@media (max-width: 940px) {
+  .auth-options,
+  .auth-alt {
+    font-size: 0.84rem;
+  }
+  .auth-info p {
+    font-size: 0.94rem;
+  }
+}
+@media (max-width: 760px) {
+  .auth-page {
+    padding-bottom: 20px;
+  }
+  .auth-page .mast {
+    height: 70px;
+  }
+  .auth-shell,
+  .register .auth-shell {
+    width: min(92%, 480px);
+    grid-template-columns: 7% 1fr 7%;
+    min-height: min(650px, calc(100svh - 112px));
+    grid-template-rows: minmax(160px, 27fr) minmax(420px, 73fr);
+    margin-top: 10px;
+    border-radius: 24px;
+    --rest: translateY(-65.5%);
+  }
+  .register .auth-shell {
+    grid-template-rows: minmax(475px, 73fr) minmax(165px, 27fr);
+    --rest: translateY(65.5%);
+  }
+  .auth-blade {
+    width: 100%;
+    height: 144%;
+    inset: -22% 0 auto;
+    clip-path: polygon(0 0, 100% 4%, 100% 100%, 0 96%);
+  }
+  .auth-info,
+  .register .auth-info {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0 0 32px;
+    max-width: 100%;
+  }
+  .register .auth-info {
+    grid-row: 2;
+    padding: 32px 0 0;
+  }
+  .auth-info h2 {
+    font-size: clamp(32px, 8vw, 40px);
+    margin: 7px 0;
+  }
+  .auth-info h2 br {
+    display: none;
+  }
+  .auth-info h2 em {
+    margin-left: 0.22em;
+  }
+  .auth-info p {
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+  .auth-info > span {
+    font-size: 0.69rem;
+  }
+  .auth-fields,
+  .register .auth-fields {
+    grid-column: 2;
+    grid-row: 2;
+    padding: 12px 0 28px;
+  }
+  .register .auth-fields {
+    grid-row: 1;
+    padding: 27px 0 12px;
+  }
+  .auth-fields h1 {
+    font-size: 1.6rem;
+    margin-bottom: 16px;
+  }
+  .auth-fields h1:after {
+    height: 3px;
+    margin-top: 9px;
+  }
+  .auth-line + .auth-line {
+    margin-top: 24px;
+  }
+  .register .auth-line + .auth-line {
+    margin-top: 10px;
+  }
+  .auth-fields small {
+    margin: 5px 0 10px;
+  }
+  .auth-line input {
+    height: 42px;
+    font-size: 1rem;
+  }
+  .auth-line label {
+    font-size: 1rem;
+  }
+  .auth-line input:focus + label,
+  .auth-line input:not(:placeholder-shown) + label {
+    transform: translateY(-27px) scale(0.8);
+  }
+  .auth-options {
+    margin-top: 26px;
+  }
+  .auth-submit {
+    min-height: 49px;
+    margin-top: 19px;
+  }
+  .auth-alt {
+    margin-top: 16px;
+  }
+}
+
+/* The greeting travels with the blade. Both layouts meet at the center. */
+.auth-info {
+  --midpoint: translateX(-26.9cqw);
+}
+.register .auth-info {
+  --midpoint: translateX(26.9cqw);
+}
+.auth-fields {
+  --midpoint: translateX(12cqw);
+}
+.register .auth-fields {
+  --midpoint: translateX(-12cqw);
+}
+.cover :is(.auth-info, .auth-fields) {
+  animation: slideOut 0.44s cubic-bezier(0.58, 0, 0.86, 0.66) both;
+}
+.reveal :is(.auth-info, .auth-fields) {
+  animation: slideIn 0.44s cubic-bezier(0.14, 0.34, 0.42, 1) both;
+}
+@keyframes slideOut {
+  from {
+    transform: translate(0);
+  }
+  to {
+    transform: var(--midpoint);
+  }
+}
+@keyframes slideIn {
+  from {
+    transform: var(--midpoint);
+  }
+  to {
+    transform: translate(0);
+  }
+}
+@media (max-width: 760px) {
+  .auth-info {
+    --midpoint: translateY(240px);
+  }
+  .register .auth-info {
+    --midpoint: translateY(-240px);
+  }
+  .auth-fields {
+    --midpoint: translateY(-95px);
+  }
+  .register .auth-fields {
+    --midpoint: translateY(95px);
+  }
+}

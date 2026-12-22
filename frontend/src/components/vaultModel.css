@@ -1,0 +1,284 @@
+.vault-model {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  perspective: 1800px;
+  touch-action: pan-y;
+}
+.model-orbit,
+.model-lock,
+.model-deck,
+.satellite {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+.model-orbit {
+  inset: 0;
+  transition: transform 0.18s ease-out;
+}
+.model-deck {
+  width: 67%;
+  aspect-ratio: 1;
+  top: 32%;
+  left: 16.5%;
+  transform: rotateX(70deg);
+  border-radius: 50%;
+  border: 0.24cqw solid var(--highlight);
+  background: radial-gradient(
+    ellipse,
+    var(--night) 25%,
+    color-mix(in srgb, var(--night) 88%, var(--highlight)) 62%,
+    var(--highlight)
+  );
+  box-shadow:
+    inset 0 0 3cqw var(--highlight),
+    0 0 2cqw var(--highlight),
+    0 0 8cqw var(--highlight);
+}
+.dial,
+.dial::after {
+  position: absolute;
+  inset: -6%;
+  border-radius: 50%;
+  border: 1px solid var(--glow);
+}
+.dial::after {
+  content: '';
+  inset: 4%;
+  border: 0.56cqw solid transparent;
+  border-top-color: white;
+  border-bottom-color: var(--glow);
+  animation: spinDial 12s linear infinite;
+}
+@keyframes spinDial {
+  to {
+    transform: rotateZ(360deg);
+  }
+}
+.model-lock {
+  width: 36%;
+  height: 30%;
+  top: 27%;
+  left: 32%;
+  animation:
+    levitateLock 7s linear infinite,
+    floatLock 1.75s ease-in-out infinite alternate;
+}
+/* Spin continuously, with a separate easing curve for the vertical motion. */
+@keyframes levitateLock {
+  from {
+    transform: rotateX(-10deg) rotateY(-35deg) rotateZ(-2deg);
+  }
+  to {
+    transform: rotateX(-10deg) rotateY(325deg) rotateZ(-2deg);
+  }
+}
+@keyframes floatLock {
+  from {
+    translate: 0 -6%;
+  }
+  to {
+    translate: 0 4%;
+  }
+}
+.lock-wall,
+.lock-lid,
+.lock-corner i {
+  position: absolute;
+  background: var(--glow);
+  border-inline: 0.2cqw solid var(--blue);
+}
+.lock-wall,
+.bow-leg {
+  left: 0;
+  top: 4.55cqw;
+  bottom: 4.55cqw;
+  width: 13.66cqw;
+  transform: translateX(-50%) rotateY(90deg);
+}
+.lock-wall.right {
+  left: 100%;
+}
+.lock-lid {
+  border-inline: none;
+  border-block: 0.2cqw solid var(--blue);
+  top: 0;
+  left: 4.55cqw;
+  right: 4.55cqw;
+  height: 13.66cqw;
+  transform: translateY(-50%) rotateX(90deg);
+}
+.lock-lid.lower {
+  top: 100%;
+}
+.lock-corner,
+.bow-edge {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+.lock-corner i,
+.bow-edge i {
+  border-inline: none;
+  border-block: 0.2cqw solid var(--blue);
+  width: 1.29cqw;
+  height: 13.66cqw;
+  transform: translate(-50%, -50%) rotateZ(var(--angle)) translateY(-4.58cqw) rotateX(90deg);
+}
+.bow-edge {
+  left: 50%;
+  top: calc(-82% + 13.68cqw);
+}
+.bow-edge i,
+.bow-leg {
+  position: absolute;
+  background: var(--glow);
+  border: none;
+}
+.bow-edge i {
+  width: 1.86cqw;
+  height: 3.6cqw;
+  transform: translate(-50%, -50%) rotateZ(var(--angle)) translateY(-13.65cqw) rotateX(90deg);
+}
+.bow-leg {
+  width: 3.6cqw;
+  left: 12%;
+  top: calc(-82% + 13.6cqw);
+  bottom: 0;
+}
+.bow-leg.right {
+  left: 88%;
+}
+.bow-edge.inner i {
+  width: 1.25cqw;
+  background: var(--glow);
+  transform: translate(-50%, -50%) rotateZ(var(--angle)) translateY(-9.06cqw) rotateX(90deg);
+}
+.bow-leg.inner {
+  left: calc(12% + 4.6cqw);
+}
+.bow-leg.right.inner {
+  left: calc(88% - 4.6cqw);
+}
+.shackle {
+  position: absolute;
+  width: 76%;
+  height: 90%;
+  top: -82%;
+  left: 12%;
+  transform: translateZ(1.8cqw);
+  background: linear-gradient(110deg, white, var(--glow));
+  border-radius: 13.68cqw 13.68cqw 0 0;
+  padding: 4.6cqw;
+  padding-bottom: 0;
+  mask:
+    linear-gradient(white, white) content-box,
+    linear-gradient(white, white);
+  mask-composite: exclude;
+}
+.shackle.rear {
+  transform: translateZ(-1.8cqw);
+}
+.faceplate.rear {
+  transform: translateZ(-6.8cqw) rotateY(180deg);
+}
+.faceplate {
+  position: absolute;
+  inset: 0;
+  border-radius: 4.6cqw;
+  backface-visibility: hidden;
+  transform: translateZ(6.8cqw);
+  background: linear-gradient(140deg, var(--highlight), var(--blue) 55%, var(--night));
+  border: 0.24cqw solid var(--glow);
+  box-shadow: inset 0 0 0 0.18cqw #fff5;
+}
+.keyway {
+  position: absolute;
+  inset: 30% 40% 28%;
+}
+.keyway:before,
+.keyway:after {
+  content: '';
+  position: absolute;
+  background: white;
+}
+.keyway:before {
+  inset: 0 9% 42%;
+  border-radius: 50%;
+}
+.keyway:after {
+  inset: 43% 20% 0;
+  clip-path: polygon(28% 0, 72% 0, 100% 100%, 0 100%);
+}
+.lights {
+  position: absolute;
+  left: 10%;
+  bottom: 12%;
+  width: 1cqw;
+  height: 0.3cqw;
+  background: white;
+  box-shadow:
+    1.5cqw 0 #fff6,
+    3cqw 0 #fff6;
+}
+.satellite {
+  width: var(--size);
+  height: var(--size);
+  animation: orbitCube 9s var(--offset) infinite linear;
+}
+.satellite i {
+  position: absolute;
+  inset: 0;
+  border: 1px solid #0003;
+  background: var(--highlight);
+  transform: rotateY(var(--angle, 0deg)) translateZ(calc(var(--size) / 2));
+}
+.satellite i:nth-child(2) {
+  --angle: 90deg;
+  background: white;
+}
+.satellite i:nth-child(3) {
+  --angle: 180deg;
+}
+.satellite i:nth-child(4) {
+  --angle: 270deg;
+  background: var(--glow);
+}
+.satellite i:nth-child(5) {
+  transform: rotateX(90deg) translateZ(calc(var(--size) / 2));
+  background: white;
+}
+.satellite i:nth-child(6) {
+  transform: rotateX(-90deg) translateZ(calc(var(--size) / 2));
+  background: var(--highlight);
+}
+@keyframes orbitCube {
+  0% {
+    transform: translate3d(0, 0, 4cqw) rotateX(-24deg) rotateY(0deg);
+  }
+  50% {
+    transform: translate3d(1cqw, -3cqw, 9cqw) rotateX(38deg) rotateY(180deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 4cqw) rotateX(-24deg) rotateY(360deg);
+  }
+}
+.paused .vault-model *,
+.paused .dial::after {
+  animation-play-state: paused;
+}
+.paused .model-orbit {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(.allow-motion) .vault-model .model-lock {
+    animation: none;
+    transform: rotateX(-11deg) rotateY(-23deg);
+  }
+  html:not(.allow-motion) .vault-model .satellite {
+    animation: none;
+    transform: rotateX(-20deg) rotateY(-35deg);
+  }
+  html:not(.allow-motion) .vault-model .dial::after {
+    animation: none;
+  }
+}

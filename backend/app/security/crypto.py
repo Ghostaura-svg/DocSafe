@@ -1,4 +1,4 @@
-"""AES-256-GCM document encryption, per-document DEK wrapping, and key rotation."""
+"""AES-128-GCM document encryption, per-document DEK wrapping, and key rotation."""
 
 from dataclasses import dataclass
 import hashlib
@@ -9,10 +9,20 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-ALGORITHM_AES_256_GCM = "AES-256-GCM"
+ALGORITHM_AES_128_GCM = "AES-128-GCM"
 NONCE_SIZE_BYTES = 12
 SALT_SIZE_BYTES = 16
-DEK_SIZE_BYTES = 32
+DEK_SIZE_BYTES = 16
+MASTER_SECRET_BYTES = 32  # Input to HKDF, never used directly as an AES key.
+GCM_TAG_BYTES = 16
+
+
+def _wrapping_size(wrapped_dek: bytes) -> int:
+    # GCM appends a 16-byte tag. Older envelopes used 32-byte keys.
+    size = len(wrapped_dek) - GCM_TAG_BYTES
+    if size not in (DEK_SIZE_BYTES, 32):
+        raise TamperDetectionError("Invalid wrapped key length.")
+    return size
 
 
 class DocumentCryptoError(Exception):
@@ -33,7 +43,7 @@ class EncryptedPayload:
     wrap_nonce: bytes
     kek_salt: bytes
     sha256_plaintext: str
-    algorithm: str = ALGORITHM_AES_256_GCM
+    algorithm: str = ALGORITHM_AES_128_GCM
     key_version: int = 1
     kek_version: int = 1
 
@@ -46,22 +56,29 @@ def _build_wrap_aad(*, kek_version: int, owner_id: int, stored_filename: str) ->
     return f"docusafe:dek:v{kek_version}:owner:{owner_id}:file:{stored_filename}".encode("utf-8")
 
 
-def _derive_kek(*, master_key: bytes, kek_salt: bytes, owner_id: int, kek_version: int) -> bytes:
-    if len(master_key) != DEK_SIZE_BYTES:
+def _derive_kek(
+    *,
+    master_key: bytes,
+    kek_salt: bytes,
+    owner_id: int,
+    kek_version: int,
+    size: int = DEK_SIZE_BYTES,
+) -> bytes:
+    if len(master_key) != MASTER_SECRET_BYTES:
         raise DocumentCryptoError("Master encryption key must be exactly 32 bytes.")
     if len(kek_salt) != SALT_SIZE_BYTES:
         raise DocumentCryptoError("Invalid key derivation salt length.")
 
     hkdf = HKDF(
         algorithm=hashes.SHA256(),
-        length=DEK_SIZE_BYTES,
+        length=size,
         salt=kek_salt,
         info=f"docusafe-dek-wrap-v{kek_version}:owner:{owner_id}".encode("utf-8"),
     )
     return hkdf.derive(master_key)
 
 
-def encrypt_document(
+def encrypt_document_with_dek(
     plaintext: bytes,
     *,
     owner_id: int,
@@ -69,11 +86,11 @@ def encrypt_document(
     master_key: bytes,
     key_version: int = 1,
     kek_version: int | None = None,
-) -> EncryptedPayload:
-    """Encrypt document bytes with a fresh 256-bit DEK and wrap the DEK with a derived KEK."""
+) -> tuple[EncryptedPayload, bytes]:
+    """Encrypt document bytes and return (EncryptedPayload, ephemeral_128bit_dek)."""
     wrap_ver = kek_version if kek_version is not None else key_version
     sha256_plaintext = hashlib.sha256(plaintext).hexdigest()
-    dek = AESGCM.generate_key(bit_length=256)
+    dek = AESGCM.generate_key(bit_length=DEK_SIZE_BYTES * 8)
     doc_nonce = os.urandom(NONCE_SIZE_BYTES)
     doc_aad = _build_doc_aad(
         key_version=key_version, owner_id=owner_id, stored_filename=stored_filename
@@ -93,17 +110,39 @@ def encrypt_document(
     )
     wrapped_dek = AESGCM(kek).encrypt(wrap_nonce, dek, wrap_aad)
 
-    return EncryptedPayload(
+    payload = EncryptedPayload(
         ciphertext=ciphertext,
         nonce=doc_nonce,
         wrapped_dek=wrapped_dek,
         wrap_nonce=wrap_nonce,
         kek_salt=kek_salt,
         sha256_plaintext=sha256_plaintext,
-        algorithm=ALGORITHM_AES_256_GCM,
+        algorithm=ALGORITHM_AES_128_GCM,
         key_version=key_version,
         kek_version=wrap_ver,
     )
+    return payload, dek
+
+
+def encrypt_document(
+    plaintext: bytes,
+    *,
+    owner_id: int,
+    stored_filename: str,
+    master_key: bytes,
+    key_version: int = 1,
+    kek_version: int | None = None,
+) -> EncryptedPayload:
+    """Encrypt document bytes with a fresh 128-bit DEK and wrap the DEK with a derived KEK."""
+    payload, _ = encrypt_document_with_dek(
+        plaintext,
+        owner_id=owner_id,
+        stored_filename=stored_filename,
+        master_key=master_key,
+        key_version=key_version,
+        kek_version=kek_version,
+    )
+    return payload
 
 
 def decrypt_document(
@@ -120,7 +159,7 @@ def decrypt_document(
     kek_version: int | None = None,
     expected_sha256: str | None = None,
 ) -> bytes:
-    """Unwrap the DEK and verify/decrypt AES-256-GCM ciphertext."""
+    """Unwrap the DEK and authenticate AES-GCM ciphertext, including older envelopes."""
     wrap_ver = kek_version if kek_version is not None else key_version
     if len(nonce) != NONCE_SIZE_BYTES or len(wrap_nonce) != NONCE_SIZE_BYTES:
         raise TamperDetectionError("Invalid nonce size for encrypted document.")
@@ -128,6 +167,7 @@ def decrypt_document(
         raise TamperDetectionError("Invalid key derivation salt size.")
 
     kek = _derive_kek(
+        size=_wrapping_size(wrapped_dek),
         master_key=master_key,
         kek_salt=kek_salt,
         owner_id=owner_id,
@@ -175,7 +215,9 @@ def rewrap_document_dek(
     if len(wrap_nonce) != NONCE_SIZE_BYTES or len(kek_salt) != SALT_SIZE_BYTES:
         raise TamperDetectionError("Invalid wrapping metadata for key rotation.")
 
+    key_size = _wrapping_size(wrapped_dek)
     old_kek = _derive_kek(
+        size=key_size,
         master_key=old_master_key,
         kek_salt=kek_salt,
         owner_id=owner_id,
@@ -192,6 +234,7 @@ def rewrap_document_dek(
     new_salt = os.urandom(SALT_SIZE_BYTES)
     new_wrap_nonce = os.urandom(NONCE_SIZE_BYTES)
     new_kek = _derive_kek(
+        size=key_size,
         master_key=new_master_key,
         kek_salt=new_salt,
         owner_id=owner_id,

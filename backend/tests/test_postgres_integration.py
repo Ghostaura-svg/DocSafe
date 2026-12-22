@@ -84,13 +84,13 @@ def test_postgres_migrations_end_to_end_and_audit_trigger(
                 json={
                     "full_name": "PG Integration",
                     "email": "pgtest@example.com",
-                    "password": "PgPassword123",
+                    "password": "PgPassword123!",
                 },
             )
             assert reg.status_code in {201, 409}
             login = pg_client.post(
                 "/api/auth/login",
-                json={"email": "pgtest@example.com", "password": "PgPassword123"},
+                json={"email": "pgtest@example.com", "password": "PgPassword123!"},
             )
             assert login.status_code == 200
             headers = {"Authorization": f"Bearer {login.json()['access_token']}"}

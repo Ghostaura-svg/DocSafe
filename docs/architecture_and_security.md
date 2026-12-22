@@ -7,7 +7,7 @@ flowchart LR
     User["User Browser\nReact 19 + Vite + Tailwind\n(http://localhost:5173)"] -->|REST JSON / Multipart + Bearer JWT| API["FastAPI Backend\n(http://127.0.0.1:8000)"]
     API --> RL["Auth Rate Limiter\n& JWT Revocation"]
     API --> Val["File Signature &\nMIME Validation"]
-    API --> Crypto["AES-256-GCM +\nHKDF-SHA256 Crypto"]
+    API --> Crypto["AES-128-GCM +\nHKDF-SHA256 Crypto"]
     API --> Audit["Append-Only Hash-Chained\nAudit Service"]
     API -->|SQLAlchemy 2.0 + psycopg| DB[("PostgreSQL 17\ndocusafe_db")]
     Crypto -->|Encrypted <uuid>.enc| Disk[("storage/encrypted/")]
@@ -106,8 +106,9 @@ erDiagram
 
 ### Initial Setup & Versioned Keys
 - `MASTER_ENCRYPTION_KEY` in `backend/.env` is key version `1` (32-byte URL-safe base64).
-- Each document has a unique 256-bit DEK and 12-byte `nonce`. Document ciphertext AAD binds `(key_version, owner_id, stored_filename)`.
-- DEK wrapping uses a 256-bit KEK derived via `HKDF-SHA256(master_key[kek_version], salt=kek_salt, info=f"docusafe-dek-wrap-v{kek_version}:owner:{owner_id}")`.
+- Existing files retain their original key sizes during decryption and key rotation. Keep the configured master secrets for those files.
+- Each new document has a unique 128-bit DEK and 12-byte `nonce`. Document ciphertext AAD binds `(key_version, owner_id, stored_filename)`.
+- DEK wrapping uses a 128-bit KEK derived via `HKDF-SHA256(master_key[kek_version], salt=kek_salt, info=f"docusafe-dek-wrap-v{kek_version}:owner:{owner_id}")`.
 - **Backward Compatibility:** `key_version` records the document ciphertext AAD version (`1` for existing files), while `kek_version` tracks which master key version wrapped the DEK. Rotating `kek_version` from `1` to `2` rewraps only `wrapped_dek`, `wrap_nonce`, `kek_salt`, and `kek_version` in PostgreSQL without modifying `.enc` files on disk.
 
 ### Key Rotation Procedure
@@ -120,7 +121,7 @@ erDiagram
 2. Preview rotation safely: `python -m app.cli.rotate_keys --target-version 2 --dry-run`
 3. Execute rotation: `python -m app.cli.rotate_keys --target-version 2`
 4. Verify all documents show `failed=0` and can be downloaded before ever retiring v1.
-5. **If Master Key Is Lost:** Existing documents wrapped under that unrecoverable key version **cannot be decrypted** because DEKs are encrypted with AES-256-GCM under the derived KEK. Always back up keys separately.
+5. **If Master Key Is Lost:** Existing documents wrapped under that unrecoverable key version **cannot be decrypted** because DEKs are encrypted with AES-128-GCM under the derived KEK. Always back up keys separately.
 
 ---
 

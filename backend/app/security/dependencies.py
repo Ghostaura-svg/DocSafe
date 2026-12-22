@@ -1,6 +1,7 @@
 """FastAPI authentication dependencies with active-user and token-revocation checks."""
 
 from typing import Annotated
+import hmac
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -10,7 +11,8 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.revoked_token import RevokedToken
 from app.models.user import User
-from app.security.jwt import TokenValidationError, decode_access_token
+from app.security.session_state import touch_session
+from app.security.jwt import TokenValidationError, decode_access_token, session_binding
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -53,4 +55,8 @@ def get_current_user(
     if user is None or not user.is_active:
         raise auth_error
 
+    if not hmac.compare_digest(payload.get("binding", ""), session_binding(user.password_hash)):
+        raise auth_error
+    if not touch_session(db, user_id, jti):
+        raise auth_error
     return user
