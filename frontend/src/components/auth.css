@@ -451,3 +451,12 @@
     --midpoint: translateY(95px);
   }
 }
+
+.recovery-step { font-weight: 800; font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; }
+.recovery-note { line-height: 1.55; overflow-wrap: anywhere; }
+.recovery #otp { letter-spacing: .36em; font-variant-numeric: tabular-nums; }
+.recovery .auth-alt button:disabled { opacity: .65; cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-fields .recovery { animation: recoveryStep .32s ease-out; }
+  @keyframes recoveryStep { from { transform: translateX(16px); opacity: 0; } }
+}

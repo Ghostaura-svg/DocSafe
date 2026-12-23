@@ -1,8 +1,8 @@
 import { passwordHint, validNewPassword } from '../passwordPolicy'
 import SiteHeader from './SiteHeader'
 import React, { useRef, useState } from 'react'
-import { loginUser, registerUser } from '../api/client'
-import { ArrowLeft, Eye, EyeOff, Mail, UserRound, CircleHelp } from 'lucide-react'
+import { loginUser, registerUser, recoverPassword } from '../api/client'
+import { ArrowLeft, Eye, EyeOff, Mail, UserRound, KeyRound } from 'lucide-react'
 import { Brand } from './Welcome'
 import './auth.css'
 
@@ -10,7 +10,18 @@ export default function AuthView({ mode, navigate, onAuthenticated, dbStatus }) 
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState(() => localStorage.getItem('docusafe.rememberedEmail') || '')
   const [remember, setRemember] = useState(Boolean(email))
-  const [help, setHelp] = useState(false)
+  const [step, setStep] = useState(0)
+  const [code, setCode] = useState('')
+  const [ticket, setTicket] = useState('')
+  const [cooldown, setCooldown] = useState(0)
+  React.useEffect(() => {
+    if (!cooldown) return
+    const timer = setTimeout(() => setCooldown(cooldown - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+  React.useEffect(() => {
+    if (step) document.querySelector('.recovery input')?.focus()
+  }, [step])
   const [phase, setPhase] = useState('')
   const firstField = useRef(null)
   const [password, setPassword] = useState('')
@@ -47,7 +58,6 @@ export default function AuthView({ mode, navigate, onAuthenticated, dbStatus }) 
     if (phase !== 'cover') return
     setPhase('reveal')
     navigate(register ? 'login' : 'register')
-    setHelp(false)
     setShowPassword(false)
     setShowConfirmPassword(false)
     setPassword('')
@@ -101,18 +111,60 @@ export default function AuthView({ mode, navigate, onAuthenticated, dbStatus }) 
     }
   }
 
+  function switchStep(next) {
+    setPassword('')
+    setConfirmPassword('')
+    setShowPassword(false)
+    setShowConfirmPassword(false)
+    setCode('')
+    setError('')
+    setNotice('')
+    if (next !== 3) setTicket('')
+    setStep(next)
+  }
+
+  async function recover(event, resend = false) {
+    event.preventDefault()
+    if (loading) return
+    setError('')
+    setLoading(true)
+    try {
+      const address = email.trim()
+      if (step === 1 || resend) {
+        await recoverPassword('request', { email: address })
+        switchStep(2)
+        setCooldown(60)
+        if (resend) setNotice('Check your inbox for the latest code.')
+      } else if (step === 2) {
+        const result = await recoverPassword('verify', { email: address, code })
+        setTicket(result.ticket)
+        switchStep(3)
+      } else {
+        if (!validNewPassword(password)) throw new Error(passwordHint)
+        if (password !== confirmPassword) throw new Error('Passwords do not match.')
+        await recoverPassword('reset', { email: address, ticket, password, confirm_password: confirmPassword })
+        switchStep(0)
+        setNotice('Password updated. Sign in with your new password.')
+      }
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   function passwordField(confirm = false) {
     const visible = confirm ? showConfirmPassword : showPassword
     const toggle = confirm ? setShowConfirmPassword : setShowPassword
     const update = confirm ? setConfirmPassword : setPassword
-    const label = confirm ? 'Confirm password' : 'Password'
+    const label = confirm ? 'Confirm password' : step ? 'New password' : 'Password'
     return (
       <div className="auth-line">
         <input
           id={confirm ? 'confirmation' : 'password'}
           required
           type={visible ? 'text' : 'password'}
-          autoComplete={register ? 'new-password' : 'current-password'}
+          autoComplete={register || step ? 'new-password' : 'current-password'}
           value={confirm ? confirmPassword : password}
           onChange={(e) => update(e.target.value)}
           placeholder=" "
@@ -142,18 +194,50 @@ export default function AuthView({ mode, navigate, onAuthenticated, dbStatus }) 
         <div className="auth-info">
           <span>DocuSafe</span>
           <h2>
-            {register ? 'Make it' : 'Welcome'}
+            {step ? 'Recover' : register ? 'Make it' : 'Welcome'}
             <br />
-            <em>{register ? 'yours.' : 'back.'}</em>
+            <em>{step ? 'access.' : register ? 'yours.' : 'back.'}</em>
           </h2>
           <p>
-            {register
+            {step ? 'Reset your password without changing your saved documents.' : register
               ? 'Keep your files together and see how AES protects them.'
               : 'Access your files and see the latest activity in your vault.'}
           </p>
         </div>
         <div className="auth-fields">
-          <form onSubmit={handleSubmit} aria-busy={loading}>
+           {step ? (
+            <form key={step} className="recovery" onSubmit={recover} aria-busy={loading}>
+              <span className="recovery-step">Account recovery · {step} / 3</span>
+              <h1>{['', 'Reset password', 'Check your email', 'New password'][step]}</h1>
+              <p className="recovery-note">
+                {step === 1 ? 'Enter your registered email to request a six-digit code.'
+                  : step === 2 ? 'If an account exists for ' + email.trim() + ', a code will arrive shortly. It expires in 10 minutes.'
+                  : passwordHint}
+              </p>
+              {step === 1 && <div className="auth-line">
+                <input id="reset-email" type="email" autoComplete="email" required placeholder=" "
+                  value={email} onChange={e => setEmail(e.target.value)} disabled={loading}/>
+                <label htmlFor="reset-email">Email address</label><Mail />
+              </div>}
+              {step === 2 && <div className="auth-line">
+                <input id="otp" autoComplete="one-time-code" inputMode="numeric" required
+                  pattern="[0-9]{6}" placeholder=" " value={code}
+                  onChange={e => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0,6))}/>
+                <label htmlFor="otp">Six-digit code</label><KeyRound />
+              </div>}
+              {step === 3 && <>{passwordField()}{passwordField(true)}</>}
+              {error && <p className="message error" role="alert">{error}</p>}
+              {notice && <p className="message" role="status">{notice}</p>}
+              <button className="btn auth-submit" disabled={loading}>
+                {loading ? 'Please wait…' : ['', 'Send code', 'Verify code', 'Update password'][step]}
+              </button>
+              <p className="auth-alt">
+                <button type="button" disabled={loading} onClick={() => switchStep(0)}>Back to sign in</button>
+                {step === 2 && <> · <button type="button" disabled={loading || cooldown > 0}
+                  onClick={e => recover(e, true)}>{cooldown ? 'Resend in ' + cooldown + 's' : 'Resend code'}</button></>}
+              </p>
+            </form>
+          ) : <form onSubmit={handleSubmit} aria-busy={loading}>
             <h1>{register ? 'Create account' : 'Sign in'}</h1>
             {register && (
               <div className="auth-line">
@@ -204,17 +288,10 @@ export default function AuthView({ mode, navigate, onAuthenticated, dbStatus }) 
                     />
                     Remember email
                   </label>
-                  <button type="button" aria-expanded={help} onClick={() => setHelp(!help)}>
-                    Sign-in help
+                  <button type="button" disabled={loading} onClick={() => switchStep(1)}>
+                    Forgot password?
                   </button>
                 </div>
-                {help && (
-                  <p className="auth-help">
-                    <CircleHelp />
-                    Use the email you registered with. Passwords are case-sensitive. Use the eye
-                    icon to check what you typed.
-                  </p>
-                )}
               </>
             )}
             {!register && remaining > 0 && (
@@ -254,7 +331,7 @@ export default function AuthView({ mode, navigate, onAuthenticated, dbStatus }) 
                 {register ? 'Sign in' : 'Create an account'}
               </button>
             </p>
-          </form>
+          </form>}
         </div>
       </section>
     </main>

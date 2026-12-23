@@ -271,3 +271,11 @@ export function fetchCiphertextPreview(token, documentId, onUnauthorized) {
     onUnauthorized,
   })
 }
+
+export function recoverPassword(action, data) {
+  return apiRequest('/api/auth/recovery/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+}

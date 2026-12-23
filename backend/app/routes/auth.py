@@ -16,11 +16,13 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.security.dependencies import get_current_user, get_token_payload
+from app.routes.recovery import router as recovery_router
 from app.services.account_service import delete_account
 from app.services.audit_service import get_client_ip
 from app.services.auth_service import authenticate_user, change_password, logout_user, register_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+router.include_router(recovery_router)
 
 
 @router.post(
