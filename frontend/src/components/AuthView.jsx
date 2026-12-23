@@ -129,6 +129,7 @@ export default function AuthView({ mode, navigate, onAuthenticated, dbStatus }) 
     setError('')
     setLoading(true)
     try {
+      setNotice('')
       const address = email.trim()
       if (step === 1 || resend) {
         await recoverPassword('request', { email: address })
@@ -211,7 +212,7 @@ export default function AuthView({ mode, navigate, onAuthenticated, dbStatus }) 
               <h1>{['', 'Reset password', 'Check your email', 'New password'][step]}</h1>
               <p className="recovery-note">
                 {step === 1 ? 'Enter your registered email to request a six-digit code.'
-                  : step === 2 ? 'If an account exists for ' + email.trim() + ', a code will arrive shortly. It expires in 10 minutes.'
+                  : step === 2 ? (<>We sent a six-digit code to <strong>{email.trim()}</strong>. Enter it below within 10 minutes.</>)
                   : passwordHint}
               </p>
               {step === 1 && <div className="auth-line">

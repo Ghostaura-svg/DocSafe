@@ -11,12 +11,12 @@ def test_recovery(client, monkeypatch):
     base = "/api/auth/"
     def post(action, **params):
         return client.post(base+"recovery/"+action, json={**address, **params})
-    assert post("request", email="unknown@example.com").status_code == 200
+    assert post("request", email="unknown@example.com").status_code == 404
     assert not sent
     assert client.post(base+"register", json={**auth, "full_name":"Test User"}).status_code == 201
     token = client.post(base+"login", json=auth).json()["access_token"]
-    post("request")
-    post("request")
+    assert post("request").status_code == 200
+    assert post("request").status_code == 429
     assert len(sent) == 1
     code = sent.pop()
     assert post("verify", code=str((int(code)+1)%1000000).zfill(6)).status_code == 400
@@ -42,3 +42,18 @@ def test_recovery(client, monkeypatch):
     post("request")
     now += 601
     assert post("verify",code=sent.pop()).status_code == 400
+
+def test_provider_failure(client, monkeypatch):
+    monkeypatch.setenv("RESET_FROM_EMAIL", "sender@example.com")
+    monkeypatch.setenv("BREVO_API_KEY", "fake")
+    address = {"email": "delivery@example.com"}
+    client.post("/api/auth/register", json={**address, "full_name": "Test User", "password": "TestPass1!"})
+
+    def offline(*args, **kwargs):
+        raise OSError("offline")
+
+    monkeypatch.setattr(recovery, "urlopen", offline)
+    endpoint = "/api/auth/recovery/request"
+    assert client.post(endpoint, json=address).status_code == 503
+    monkeypatch.setattr(recovery, "deliver", lambda *args: None)
+    assert client.post(endpoint, json=address).status_code == 200
