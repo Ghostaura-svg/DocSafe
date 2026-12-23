@@ -8,7 +8,7 @@ import secrets
 import time
 from urllib.request import Request as MailRequest, urlopen
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import Column, Integer, String, delete, select
 from sqlalchemy.orm import Session
@@ -82,7 +82,7 @@ def deliver(email, code):
             pass
     except OSError as exc:
         logging.getLogger(__name__).error("Recovery email delivery failed (status %s)", getattr(exc, "code", "network"))
-        raise HTTPException(503, "We couldn’t send your code. Please try again shortly.") from exc
+        return
 
 
 def bucket(db, key, now):
@@ -99,7 +99,7 @@ def bucket(db, key, now):
 
 
 @router.post("/request")
-def request_code(data: Address, request: Request, db: Session = Depends(get_db)):
+def request_code(data: Address, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     if not os.getenv("RESET_FROM_EMAIL") or not (os.getenv("BREVO_API_KEY") or os.getenv("RESEND_API_KEY")):
         raise HTTPException(503, "Password recovery email is not configured yet.")
     now = int(time.time())
@@ -110,21 +110,16 @@ def request_code(data: Address, request: Request, db: Session = Depends(get_db))
         raise HTTPException(429, "Too many requests. Try again later.")
     ip.count += 1
     db.commit()  # Count unsuccessful lookups as well as successful requests.
-    user = db.scalar(select(User).filter_by(email=email, is_active=True))
-    if user is None:
-        raise HTTPException(404, "This email isn’t registered. Enter the email you used to sign up.")
+    # Keep the response and per-address limits identical for known and unknown addresses.
     row = bucket(db, mac("email", email), now)
-    if row.count >= 5:
-        raise HTTPException(429, "Too many requests. Please try again later.")
-    if now < row.sent + 60:
-        wait = row.sent + 60 - now
-        raise HTTPException(429, f"Please wait {wait} seconds before requesting another code.")
-    code = f"{secrets.randbelow(1000000):06d}"
-    row.sent, row.expires, row.attempts = now, now + 600, 0
-    row.count += 1
-    row.digest = mac("otp", email, user.password_hash, code)
-    # Commit only after provider acceptance. A failed resend keeps the previous code valid.
-    deliver(user.email, code)
+    if row.count < 5 and now >= row.sent + 60:
+        user = db.scalar(select(User).filter_by(email=email, is_active=True))
+        code = f"{secrets.randbelow(1000000):06d}"
+        row.sent, row.expires, row.attempts = now, now + 600, 0
+        row.count += 1
+        row.digest = mac("otp", email, user.password_hash if user else "", code)
+        if user:
+            tasks.add_task(deliver, user.email, code)
     db.commit()
     return {"accepted": True}
 
